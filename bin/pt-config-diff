@@ -43,7 +43,7 @@ BEGIN {
 {
 package Percona::Toolkit;
 
-our $VERSION = '3.6.0';
+our $VERSION = '3.7.0';
 
 use strict;
 use warnings FATAL => 'all';
@@ -2033,7 +2033,7 @@ sub get_cxn_params {
       $dsn = 'DBI:mysql:' . ( $info->{D} || '' ) . ';'
          . join(';', map  { "$opts{$_}->{dsn}=$info->{$_}" }
                      grep { defined $info->{$_} }
-                     qw(F h P S A))
+                     qw(F h P S A s))
          . ';mysql_read_default_group=client'
          . ($info->{L} ? ';mysql_local_infile=1' : '');
    }
@@ -5692,7 +5692,7 @@ There is no output when there are no differences.  When there are differences,
 pt-config-diff prints a report to STDOUT that looks similar to the following:
 
   2 config differences
-  Variable                  my.master.cnf   my.slave.cnf
+  Variable                  my.source.cnf   my.replica.cnf
   ========================= =============== ===============
   datadir                   /tmp/12345/data /tmp/12346/data
   port                      12345           12346
@@ -5935,6 +5935,12 @@ dsn: user; copy: yes
 
 User for login if not current user.
 
+=item * s
+
+dsn: mysql_ssl; copy: yes
+
+Create SSL connection
+
 =back
 
 =head1 ENVIRONMENT
@@ -6032,6 +6038,6 @@ Place, Suite 330, Boston, MA  02111-1307  USA.
 
 =head1 VERSION
 
-pt-config-diff 3.6.0
+pt-config-diff 3.7.0
 
 =cut
