@@ -8638,6 +8638,16 @@ sub main {
       $o->set('drop-old-table', 0);
    }
 
+   # Lightspeed custom stop before drop_swap
+   if ( !$o->get('lspd-ghost-table-only') ) {
+      $o->set('lspd-ghost-table-only', 0);
+   }else{
+      if ( $alter_fk_method ne 'drop_swap' ) {
+         my $msg = '--lspd-ghost-table-only has only been review for --alter-foreign-keys-method=drop_swap';
+         _die($msg, INVALID_PARAMETERS);
+      }
+   }
+
    # Explicit --chunk-size disable auto chunk sizing.
    $o->set('chunk-time', 0) if $o->got('chunk-size');
    if (!$o->get('swap-tables') && !$o->get('drop-triggers')) {
@@ -9535,7 +9545,12 @@ sub main {
    # was altered.
    push @cleanup_tasks, sub {
       PTDEBUG && _d('Clean up done, report if orig table was altered');
-      if ( $o->get('dry-run') ) {
+      # Lightspeed
+      if ( $o->get('lspd-ghost-table-only') ) {
+         print "Lightspeed: your ghost table is ready, trigger will keep it in sync\n";
+         print "Lightspeed: Check above SQL statement to complete your swap if you want\n";
+      }
+      elsif ( $o->get('dry-run') ) {
          print "Dry run complete.  $orig_tbl->{name} was not altered.\n";
       }
       else {
@@ -10543,6 +10558,14 @@ sub main {
           }
       }
    }
+   # Lightspeed
+   if ( $o->get('lspd-ghost-table-only') && $o->get('execute')) {
+      print ts("Lightspeed: ghost table is ready, SWITHING TO DRY-run mode now...\n");
+      $o->set('dry-run', 1);
+      $o->set('execute', 0);
+      # Disable cleanup tasks to keep the ghost table in place
+      $o->set('drop-new-table', 0);
+   }
 
    # #####################################################################
    # Step 5: Update foreign key constraints if there are child tables.
@@ -11250,12 +11273,13 @@ sub create_new_table {
       # Has no _, we add one to make 1
       # This gives on more salt where the FK names have been previously been altered
       # https://bugs.launchpad.net/percona-toolkit/+bug/1632522
+      # Lightspeed customization: add add fk in the beginning of the constraint name + the underscore from percona
       my %search_dict = (
-        'CONSTRAINT `__' => 'CONSTRAINT `',
-        'CONSTRAINT `_' => 'CONSTRAINT `__',
-        'CONSTRAINT `' => 'CONSTRAINT `_'
+        'CONSTRAINT `fk__' => 'CONSTRAINT `',
+        'CONSTRAINT `fk_' => 'CONSTRAINT `fk__',
+        'CONSTRAINT `' => 'CONSTRAINT `fk_'
       );
-      my $constraint_pattern = qr((CONSTRAINT `__|CONSTRAINT `_|CONSTRAINT `));
+      my $constraint_pattern = qr((CONSTRAINT `fk__|CONSTRAINT `fk_|CONSTRAINT `));
       $sql =~ s/$constraint_pattern/$search_dict{$1}/gm;
       # Limit constraint name to 64 characters
       $sql =~ s/CONSTRAINT `([^`]{1,64})[^`]*` (.*)/  CONSTRAINT `$1` $2/gm;
@@ -13227,6 +13251,12 @@ specify a threshold for this variable, then you can instruct the tool to wait
 until queries are running normally again.  This will not prevent queueing,
 however; it will only give the server a chance to recover from the queueing.  If
 you notice queueing, it is best to decrease the chunk time.
+
+=item --lspd-ghost-table-only
+
+Only create the ghost table, and switch to dry-run mode after that.
+So you can verify and complete yourself the swap at your prefered time.
+
 
 =item --preserve-triggers
 
